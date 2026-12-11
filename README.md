@@ -70,14 +70,15 @@
 🔗 [View repository](https://github.com/Husam-ali-Alhajj/uline-balancer)
 
 ### 🎯 Lammatna
-*Backend for an Arabic party trivia game played by teams on one shared screen* · `Personal project · Jul–Oct 2026`
+*Backend for an Arabic party trivia game played by teams on one shared screen* · `Team project · Jul–Oct 2026`
 
-One person, the Control Manager, runs the whole game from a single device while teams compete in the same room. I led the backend: I planned the work in 9 sprints with task IDs and acceptance criteria, and wrote 45 of 63 commits.
+One person, the Control Manager, runs the whole game from a single device while teams compete in the same room. I led the backend: I planned the work in 9 sprints with task IDs and acceptance criteria, and wrote 44 of the 56 commits on `main`.
 
-- **Game engine** – Classical, Randomiser and Ladder boards; Normal, Feud (ranked answers, strikes and steals) and 4Pics (images revealed one by one) questions; speed and streak bonuses
-- **60+ REST endpoints** for matches, single-elimination championship brackets, a coin wallet with a ledger, and admin content management
+- **Game engine** – Classical and Ladder boards plus a Randomiser mode that draws questions one at a time; Normal, Feud (ranked answers, strikes and steals) and 4Pics (images revealed one by one) questions; speed and streak bonuses
+- **59 REST endpoints** for matches, single-elimination championship brackets, a coin wallet with a ledger, and admin content management
 - **Security-first design** – Argon2, rotating refresh tokens, role checks, rate limiting, and upload checks based on the actual file bytes
-- **Safe under concurrent requests** – row-level locks serialize board updates, and coin changes run in a single transaction
+- **Question submissions** – users can submit questions, and admins approve or reject them and can grant coins as a reward
+- **Safe under concurrent requests** – row-level locks and single-transaction updates keep scores, coins and brackets consistent
 
 **Tech:**
 <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript">
@@ -96,10 +97,10 @@ One person, the Control Manager, runs the whole game from a single device while 
 flowchart LR
   C["Client<br/>(React frontend, planned)"] -->|HTTPS + JSON| MW
   subgraph API["Express API · TypeScript"]
-    MW["Middleware<br/>helmet · CORS · rate limit · auth checks"] --> RT["Routes<br/>60+ endpoints"]
+    MW["Middleware<br/>helmet · CORS · rate limit · auth checks"] --> RT["Routes<br/>59 endpoints"]
     RT --> SV["Services<br/>game rules · scoring · wallet · brackets"]
   end
-  SV --> PR["Prisma ORM"] --> PB["PgBouncer<br/>transaction pooling"] --> DB[("PostgreSQL<br/>18 models")]
+  SV --> PR["Prisma ORM"] --> PB["PgBouncer<br/>transaction pooling"] --> DB[("PostgreSQL<br/>22 models")]
   SV -->|S3 API| R2[("Cloudflare R2<br/>images")]
 ```
 
@@ -109,7 +110,7 @@ flowchart LR
 1. The Control Manager picks a tile. The request passes the auth check and the match-owner check.
 2. The service opens a transaction and locks the match row (`SELECT … FOR UPDATE`).
 3. It reads the board state (one JSON field), applies the move, scores it and updates Feud/4Pics state if needed.
-4. It saves the new board state. If that was the last tile, the same locked step also finishes the match, picks the winner and advances the championship bracket.
+4. It saves and commits. If that was the last tile, the same transaction finishes the match, picks the winner and advances the championship bracket.
 
 **Key decisions**
 
@@ -119,7 +120,7 @@ flowchart LR
 | Row lock on every board change | Blocks double-submits and race conditions, and prepares for online play later |
 | Feud/4Pics tiles set up only when picked | Keeps board creation fast |
 | Match ownership through a single `creatorId` | Fits one-device play; replaced the player and team-member tables |
-| Match end handled with the board update | Winner, scores and bracket advancement are computed in the same locked step |
+| Match end in one transaction | Winner, scores and bracket advance are saved together |
 
 </details>
 
@@ -143,7 +144,7 @@ sequenceDiagram
 ```
 
 - **Authentication:** passwords hashed with Argon2. Access tokens last 15 minutes. Refresh tokens are stored only as SHA-256 hashes and replaced on every use, so an old token can't be reused.
-- **Authorization:** middleware protects routes (`requireAuth`, `requireAdmin`, `requireMatchCreator`), and only the match creator can change a match. No API can make someone an admin; that's done only in the database. Routes that read the question library are admin-only, so the content can't be scraped.
+- **Authorization:** middleware protects routes (`requireAuth`, `requireAdmin`, `requireMatchCreator`), and only the match creator can play a match's tiles. No API can make someone an admin; that's done only in the database. Routes that return questions are admin-only, so the full question library isn't exposed to players.
 - **Abuse protection:** login and sign-up are rate-limited.
 - **Uploads:** files are checked by their actual contents, not their name or declared type, and stored in Cloudflare R2 instead of on the API server.
 - **Data integrity:** the coin balance check, balance update and ledger entry run in one transaction, so coins can't be double-spent. Admin actions are written to an audit log.
@@ -154,7 +155,7 @@ sequenceDiagram
 <details>
 <summary><b>📌 Status</b></summary>
 
-- **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with live API checks and Jest unit tests for scoring and minigame logic.
+- **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with live API checks and Jest tests for scoring, minigame logic and API routes.
 - **Paused.** Next steps would be: frontend (React, Vite, Tailwind, Zustand), a real SMS provider, a production Docker image and deployment.
 - The real-time Hive mode in the same repository was built by a teammate and isn't covered here.
 
