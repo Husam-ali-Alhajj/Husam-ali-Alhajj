@@ -77,7 +77,7 @@ One person, the Control Manager, runs the whole game from a single device while 
 - **Game engine** – Classical and Ladder boards plus a Randomiser mode that draws questions one at a time; Normal, Feud (ranked answers, strikes and steals) and 4Pics (images revealed one by one) questions; speed and streak bonuses
 - **59 REST endpoints** for matches, single-elimination championship brackets, a coin wallet with a ledger, and admin content management
 - **Security-first design** – Argon2, rotating refresh tokens, role checks, rate limiting, and upload checks based on the actual file bytes
-- **Question submissions** – users can submit questions, and admins approve or reject them and can grant coins as a reward
+- **Question submissions** – part of the API: users can submit questions, and admins approve or reject them and can grant coins as a reward
 - **Safe under concurrent requests** – row-level locks and single-transaction updates keep scores, coins and brackets consistent
 
 **Tech:**
@@ -156,6 +156,7 @@ sequenceDiagram
 <summary><b>📌 Status</b></summary>
 
 - **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with live API checks and Jest tests for scoring, minigame logic and API routes.
+- **Added after Sprint 8:** question submissions with admin review, timer settings, and a reworked Randomiser mode that draws questions one at a time.
 - **Paused.** Next steps would be: frontend (React, Vite, Tailwind, Zustand), a real SMS provider, a production Docker image and deployment.
 - The real-time Hive mode in the same repository was built by a teammate and isn't covered here.
 
