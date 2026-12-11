@@ -109,7 +109,7 @@ flowchart LR
 1. The Control Manager picks a tile. The request passes the auth check and the match-owner check.
 2. The service opens a transaction and locks the match row (`SELECT … FOR UPDATE`).
 3. It reads the board state (one JSON field), applies the move, scores it and updates Feud/4Pics state if needed.
-4. It saves and commits. If that was the last tile, the same transaction finishes the match, picks the winner and advances the championship bracket.
+4. It saves the new board state. If that was the last tile, the same locked step also finishes the match, picks the winner and advances the championship bracket.
 
 **Key decisions**
 
