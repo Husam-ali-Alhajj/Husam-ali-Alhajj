@@ -77,7 +77,7 @@ One person, the Control Manager, runs the whole game from a single device while 
 - **Game engine** – Classical, Randomiser and Ladder boards; Normal, Feud (ranked answers, strikes and steals) and 4Pics (images revealed one by one) questions; speed and streak bonuses
 - **60+ REST endpoints** for matches, single-elimination championship brackets, a coin wallet with a ledger, and admin content management
 - **Security-first design** – Argon2, rotating refresh tokens, role checks, rate limiting, and upload checks based on the actual file bytes
-- **Safe under concurrent requests** – row-level locks and single-transaction updates keep scores, coins and brackets consistent
+- **Safe under concurrent requests** – row-level locks serialize board updates, and coin changes run in a single transaction
 
 **Tech:**
 <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript">
@@ -99,7 +99,7 @@ flowchart LR
     MW["Middleware<br/>helmet · CORS · rate limit · auth checks"] --> RT["Routes<br/>60+ endpoints"]
     RT --> SV["Services<br/>game rules · scoring · wallet · brackets"]
   end
-  SV --> PR["Prisma ORM"] --> PB["PgBouncer<br/>transaction pooling"] --> DB[("PostgreSQL<br/>24 models")]
+  SV --> PR["Prisma ORM"] --> PB["PgBouncer<br/>transaction pooling"] --> DB[("PostgreSQL<br/>18 models")]
   SV -->|S3 API| R2[("Cloudflare R2<br/>images")]
 ```
 
@@ -119,7 +119,7 @@ flowchart LR
 | Row lock on every board change | Blocks double-submits and race conditions, and prepares for online play later |
 | Feud/4Pics tiles set up only when picked | Keeps board creation fast |
 | Match ownership through a single `creatorId` | Fits one-device play; replaced the player and team-member tables |
-| Match end in one transaction | Winner, scores and bracket can never get out of sync |
+| Match end handled with the board update | Winner, scores and bracket advancement are computed in the same locked step |
 
 </details>
 
@@ -143,8 +143,8 @@ sequenceDiagram
 ```
 
 - **Authentication:** passwords hashed with Argon2. Access tokens last 15 minutes. Refresh tokens are stored only as SHA-256 hashes and replaced on every use, so an old token can't be reused.
-- **Authorization:** middleware checks every request (`requireAuth`, `requireAdmin`, `requireMatchCreator`), and only the match creator can change a match. No API can make someone an admin; that's done only in the database. Routes that read the question library are admin-only, so the content can't be scraped.
-- **Abuse protection:** login and sign-up are rate-limited, and sign-up errors don't reveal whether an account already exists.
+- **Authorization:** middleware protects routes (`requireAuth`, `requireAdmin`, `requireMatchCreator`), and only the match creator can change a match. No API can make someone an admin; that's done only in the database. Routes that read the question library are admin-only, so the content can't be scraped.
+- **Abuse protection:** login and sign-up are rate-limited.
 - **Uploads:** files are checked by their actual contents, not their name or declared type, and stored in Cloudflare R2 instead of on the API server.
 - **Data integrity:** the coin balance check, balance update and ledger entry run in one transaction, so coins can't be double-spent. Admin actions are written to an audit log.
 - **Basics:** helmet security headers, a CORS allow-list, httpOnly cookies, and secrets kept only in environment variables.
@@ -154,8 +154,8 @@ sequenceDiagram
 <details>
 <summary><b>📌 Status</b></summary>
 
-- **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with Jest and live API checks.
-- **Next:** frontend (React, Vite, Tailwind, Zustand), a real SMS provider, a production Docker image and deployment.
+- **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with live API checks and Jest unit tests for scoring and minigame logic.
+- **Paused.** Next steps would be: frontend (React, Vite, Tailwind, Zustand), a real SMS provider, a production Docker image and deployment.
 - The real-time Hive mode in the same repository was built by a teammate and isn't covered here.
 
 </details>
