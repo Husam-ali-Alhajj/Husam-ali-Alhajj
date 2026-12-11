@@ -69,6 +69,97 @@
 
 🔗 [View repository](https://github.com/Husam-ali-Alhajj/uline-balancer)
 
+### 🎯 Lammatna
+*Backend for an Arabic party trivia game played by teams on one shared screen* · `Personal project · Jul–Oct 2026`
+
+One person, the Control Manager, runs the whole game from a single device while teams compete in the same room. I led the backend: I planned the work in 9 sprints with task IDs and acceptance criteria, and wrote 45 of 63 commits.
+
+- **Game engine** – Classical, Randomiser and Ladder boards; Normal, Feud (ranked answers, strikes and steals) and 4Pics (images revealed one by one) questions; speed and streak bonuses
+- **60+ REST endpoints** for matches, single-elimination championship brackets, a coin wallet with a ledger, and admin content management
+- **Security-first design** – Argon2, rotating refresh tokens, role checks, rate limiting, and upload checks based on the actual file bytes
+- **Safe under concurrent requests** – row-level locks and single-transaction updates keep scores, coins and brackets consistent
+
+**Tech:**
+<img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript">
+<img src="https://img.shields.io/badge/Node.js-339933?style=flat&logo=nodedotjs&logoColor=white" alt="Node.js">
+<img src="https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white" alt="Express">
+<img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white" alt="PostgreSQL">
+<img src="https://img.shields.io/badge/Prisma-2D3748?style=flat&logo=prisma&logoColor=white" alt="Prisma">
+<img src="https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker">
+<img src="https://img.shields.io/badge/Jest-C21325?style=flat&logo=jest&logoColor=white" alt="Jest">
+🔒 Private repository. The sections below explain how it works.
+
+<details>
+<summary><b>🏗️ Architecture</b></summary>
+
+```mermaid
+flowchart LR
+  C["Client<br/>(React frontend, planned)"] -->|HTTPS + JSON| MW
+  subgraph API["Express API · TypeScript"]
+    MW["Middleware<br/>helmet · CORS · rate limit · auth checks"] --> RT["Routes<br/>60+ endpoints"]
+    RT --> SV["Services<br/>game rules · scoring · wallet · brackets"]
+  end
+  SV --> PR["Prisma ORM"] --> PB["PgBouncer<br/>transaction pooling"] --> DB[("PostgreSQL<br/>24 models")]
+  SV -->|S3 API| R2[("Cloudflare R2<br/>images")]
+```
+
+**Layers.** Routes handle HTTP and input; services hold all game rules; Prisma talks to PostgreSQL. The app connects through PgBouncer, while migrations use a separate direct connection. Docker Compose runs Postgres and PgBouncer locally.
+
+**How a move is processed**
+1. The Control Manager picks a tile. The request passes the auth check and the match-owner check.
+2. The service opens a transaction and locks the match row (`SELECT … FOR UPDATE`).
+3. It reads the board state (one JSON field), applies the move, scores it and updates Feud/4Pics state if needed.
+4. It saves and commits. If that was the last tile, the same transaction finishes the match, picks the winner and advances the championship bracket.
+
+**Key decisions**
+
+| Decision | Why |
+|---|---|
+| Whole board state in one JSON field per match | One design works for every game mode, with no table per mode |
+| Row lock on every board change | Blocks double-submits and race conditions, and prepares for online play later |
+| Feud/4Pics tiles set up only when picked | Keeps board creation fast |
+| Match ownership through a single `creatorId` | Fits one-device play; replaced the player and team-member tables |
+| Match end in one transaction | Winner, scores and bracket can never get out of sync |
+
+</details>
+
+<details>
+<summary><b>🔐 Security</b></summary>
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as API
+  participant D as Database
+  U->>A: Sign up with phone number
+  A->>D: Store verification code
+  U->>A: Confirm code
+  A->>D: Create account (password hashed with Argon2)
+  U->>A: Log in
+  A-->>U: Access token (15 min) + refresh cookie (7 days, httpOnly)
+  U->>A: Refresh
+  A->>D: Check token hash, revoke old token, save new one
+  A-->>U: New access token + new refresh cookie
+```
+
+- **Authentication:** passwords hashed with Argon2. Access tokens last 15 minutes. Refresh tokens are stored only as SHA-256 hashes and replaced on every use, so an old token can't be reused.
+- **Authorization:** middleware checks every request (`requireAuth`, `requireAdmin`, `requireMatchCreator`), and only the match creator can change a match. No API can make someone an admin; that's done only in the database. Routes that read the question library are admin-only, so the content can't be scraped.
+- **Abuse protection:** login and sign-up are rate-limited, and sign-up errors don't reveal whether an account already exists.
+- **Uploads:** files are checked by their actual contents, not their name or declared type, and stored in Cloudflare R2 instead of on the API server.
+- **Data integrity:** the coin balance check, balance update and ledger entry run in one transaction, so coins can't be double-spent. Admin actions are written to an audit log.
+- **Basics:** helmet security headers, a CORS allow-list, httpOnly cookies, and secrets kept only in environment variables.
+
+</details>
+
+<details>
+<summary><b>📌 Status</b></summary>
+
+- **Done:** backend Sprints 0–8 (auth, content management, game modes, minigames, avatars, championships, coin wallet, audit log, security hardening). Tested with Jest and live API checks.
+- **Next:** frontend (React, Vite, Tailwind, Zustand), a real SMS provider, a production Docker image and deployment.
+- The real-time Hive mode in the same repository was built by a teammate and isn't covered here.
+
+</details>
+
 ### ☕ Rosewater Café
 *28-screen membership app for a café* · `Internship · Auraline Solution Ltd. · Aug–Sep 2026`
 
